@@ -15,6 +15,7 @@ apt-get install -y --no-install-recommends \
   libx11-xcb1 libxcb1 libxcursor1 libxi6 libxtst6 libxss1 \
   libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
   libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 libxcb-cursor0 \
+  libwayland-client0 libwayland-cursor0 libwayland-egl1 \
   fonts-liberation fonts-dejavu-core libfontconfig1 x11-utils
 
 python3.10 -m venv /opt/venv
@@ -22,7 +23,7 @@ python3.10 -m venv /opt/venv
 pip install --upgrade pip
 pip install -r requirements.txt
 
-python -c "import PyQt5.QtWebEngineWidgets, themes, chart_engine, pdf_report; print('OK: All app modules and QtWebEngine import cleanly')"
+python -c "import PyQt6.QtWebEngineWidgets, themes, chart_engine, pdf_report; print('OK: All app modules and Qt6 WebEngine import cleanly')"
 
 EXTRA_FLAGS=()
 if python -c "import libephemeris" 2>/dev/null; then
@@ -35,7 +36,7 @@ fi
 if [ -f astrology_icon.png ]; then
   pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
     --add-data "astrology_icon.png:." \
-    --hidden-import PyQt5.QtWebEngineWidgets \
+    --hidden-import PyQt6.QtWebEngineWidgets \
     --hidden-import themes \
     --hidden-import chart_engine \
     --hidden-import pdf_report \
@@ -46,7 +47,7 @@ if [ -f astrology_icon.png ]; then
     AstroCharter.py
 else
   pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
-    --hidden-import PyQt5.QtWebEngineWidgets \
+    --hidden-import PyQt6.QtWebEngineWidgets \
     --hidden-import themes \
     --hidden-import chart_engine \
     --hidden-import pdf_report \

@@ -16,10 +16,14 @@ import certifi
 from geopy.geocoders import Nominatim
 from timezonefinder import TimezoneFinder
 
-from PyQt5.QtCore import QDateTime, QMarginsF, Qt, QThread, QUrl, pyqtSignal
-from PyQt5.QtGui import QFont, QIcon, QPageLayout, QPageSize, QPixmap
-from PyQt5.QtWebEngineWidgets import QWebEngineView
-from PyQt5.QtWidgets import (
+# Prevent Chromium sandbox crash inside PyInstaller bundles on Ubuntu 24.04+ / Pop!_OS (AppArmor)
+if sys.platform.startswith("linux"):
+    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+
+from PyQt6.QtCore import QDateTime, QMarginsF, Qt, QThread, QUrl, pyqtSignal
+from PyQt6.QtGui import QFont, QIcon, QPageLayout, QPageSize, QPixmap
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
@@ -183,7 +187,7 @@ class ThemeCardButton(QPushButton):
         super().__init__(parent)
         self.theme_id = theme["id"]
         self.setCheckable(True)
-        self.setCursor(Qt.PointingHandCursor)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setMinimumHeight(56)
         self.setToolTip(f"{theme['name']}: {theme['tagline']}")
 
@@ -211,8 +215,8 @@ class ThemeCardButton(QPushButton):
             "classic_editorial": "Classic Editorial",
         }
         name_lbl = QLabel(short_names.get(theme["id"], theme["name"]))
-        name_lbl.setFont(QFont("Segoe UI", 8, QFont.Bold))
-        name_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        name_lbl.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
+        name_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         name_lbl.setWordWrap(False)
         name_lbl.setStyleSheet("background: transparent; border: none; color: #311E42;")
         layout.addWidget(name_lbl)
@@ -451,7 +455,7 @@ class AstrologyChartGenerator(QMainWindow):
         # Left Scrollable Sidebar
         left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
-        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         left_scroll.setMinimumWidth(360)
         left_scroll.setMaximumWidth(420)
         left_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
@@ -485,9 +489,9 @@ class AstrologyChartGenerator(QMainWindow):
         self.tab_widget.setTabsClosable(True)
         self.tab_widget.setMovable(True)
         self.tab_widget.setDocumentMode(True)
-        self.tab_widget.setElideMode(Qt.ElideNone)
+        self.tab_widget.setElideMode(Qt.TextElideMode.ElideNone)
         self.tab_widget.tabBar().setUsesScrollButtons(True)
-        self.tab_widget.tabBar().setFont(QFont("Segoe UI", 9, QFont.DemiBold))
+        self.tab_widget.tabBar().setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
         self.tab_widget.tabCloseRequested.connect(self._close_tab)
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.workspace_stack.addWidget(self.tab_widget)
@@ -517,7 +521,9 @@ class AstrologyChartGenerator(QMainWindow):
 
         if os.path.exists(self.icon_path):
             icon_lbl = QLabel()
-            pix = QPixmap(self.icon_path).scaled(44, 44, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pix = QPixmap(self.icon_path).scaled(
+                44, 44, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
             icon_lbl.setPixmap(pix)
             icon_lbl.setFixedSize(44, 44)
             icon_lbl.setStyleSheet("background: transparent; border: none;")
@@ -526,7 +532,7 @@ class AstrologyChartGenerator(QMainWindow):
         text_col = QVBoxLayout()
         text_col.setSpacing(2)
         title = QLabel("Astrology Chart Generator")
-        title.setFont(QFont("Segoe UI", 12, QFont.Bold))
+        title.setFont(QFont("Segoe UI", 12, QFont.Weight.Bold))
         title.setStyleSheet("color: #311E42; background: transparent;")
         subtitle = QLabel("Natal · Transit · Synastry · PDF Reports")
         subtitle.setStyleSheet("color: #7D5E84; font-size: 10.5px; background: transparent;")
@@ -540,7 +546,7 @@ class AstrologyChartGenerator(QMainWindow):
 
         header_row = QHBoxLayout()
         hdr = QLabel("Birth Details")
-        hdr.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        hdr.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         hdr.setStyleSheet("color: #311E42; background: transparent;")
         header_row.addWidget(hdr)
         header_row.addStretch(1)
@@ -558,7 +564,7 @@ class AstrologyChartGenerator(QMainWindow):
         prof_row.setSpacing(6)
         self.profile_combo = QComboBox()
         self.profile_combo.setToolTip("Load a saved birth profile into the currently selected person tab")
-        self.profile_combo.activated[int].connect(self._on_profile_selected)
+        self.profile_combo.activated.connect(self._on_profile_selected)
         prof_row.addWidget(self.profile_combo, 1)
 
         save_prof_btn = QPushButton("Save")
@@ -606,7 +612,7 @@ class AstrologyChartGenerator(QMainWindow):
 
         hdr_row = QHBoxLayout()
         hdr = QLabel("Chart Color Theme")
-        hdr.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        hdr.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         hdr.setStyleSheet("color: #311E42; background: transparent;")
         hdr_row.addWidget(hdr)
         hdr_row.addStretch(1)
@@ -633,7 +639,7 @@ class AstrologyChartGenerator(QMainWindow):
         card, layout = self._make_card()
 
         hdr = QLabel("Generate Charts")
-        hdr.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        hdr.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         hdr.setStyleSheet("color: #311E42; background: transparent;")
         layout.addWidget(hdr)
 
@@ -677,7 +683,7 @@ class AstrologyChartGenerator(QMainWindow):
 
         hdr_row = QHBoxLayout()
         hdr = QLabel("Saved Charts")
-        hdr.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        hdr.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         hdr.setStyleSheet("color: #311E42; background: transparent;")
         hdr_row.addWidget(hdr)
         hdr_row.addStretch(1)
@@ -714,7 +720,7 @@ class AstrologyChartGenerator(QMainWindow):
         row.setSpacing(8)
 
         self.active_title_lbl = QLabel("Welcome")
-        self.active_title_lbl.setFont(QFont("Segoe UI", 11, QFont.Bold))
+        self.active_title_lbl.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
         self.active_title_lbl.setStyleSheet("color: #311E42; background: transparent;")
         row.addWidget(self.active_title_lbl)
 
@@ -927,7 +933,7 @@ class AstrologyChartGenerator(QMainWindow):
     def _action_button(text: str, object_name: str, slot) -> QPushButton:
         btn = QPushButton(text)
         btn.setObjectName(object_name)
-        btn.setCursor(Qt.PointingHandCursor)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.clicked.connect(slot)
         return btn
 
@@ -1212,10 +1218,10 @@ class AstrologyChartGenerator(QMainWindow):
     @staticmethod
     def _pdf_page_layout() -> QPageLayout:
         return QPageLayout(
-            QPageSize(QPageSize.Letter),
-            QPageLayout.Portrait,
+            QPageSize(QPageSize.PageSizeId.Letter),
+            QPageLayout.Orientation.Portrait,
             QMarginsF(0, 0, 0, 0),
-            QPageLayout.Point,
+            QPageLayout.Unit.Point,
         )
 
     def _schedule_pdf_print(self, view: QWebEngineView, pdf_path: Path, notify_dialog: bool = False) -> None:
@@ -1377,11 +1383,11 @@ class AstrologyChartGenerator(QMainWindow):
         for path in candidates[:25]:
             ext = path.suffix.upper().lstrip(".")
             item = QListWidgetItem(f"[{ext}]  {path.name}")
-            item.setData(Qt.UserRole, str(path))
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
             self.recent_list.addItem(item)
 
     def _open_recent_item(self, item: QListWidgetItem) -> None:
-        path = Path(item.data(Qt.UserRole))
+        path = Path(item.data(Qt.ItemDataRole.UserRole))
         if not path.exists():
             self._refresh_recent_list()
             return
@@ -1604,7 +1610,7 @@ def main() -> None:
     app.setPalette(app.style().standardPalette())
     window = AstrologyChartGenerator()
     window.show()
-    sys.exit(app.exec_())
+    sys.exit(app.exec())
 
 
 if __name__ == "__main__":

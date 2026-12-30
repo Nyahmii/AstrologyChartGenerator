@@ -1,6 +1,6 @@
 # 🌟 Astrology Chart Generator 🌙✨
 
-A modern desktop application for generating customizable astrology charts (**Natal**, **Transit**, and **Synastry**) with plain-English house cusp labels, decoded aspect charts, six curated color themes (including **Midnight Blue & Gold** and **Pastel Magical Girl**), and one-click vector PDF export. Built with Python, PyQt5, and Kerykeion.
+A modern desktop application for generating customizable astrology charts (**Natal**, **Transit**, and **Synastry**) with plain-English house cusp labels, decoded aspect charts, six curated color themes (including **Midnight Blue & Gold** and **Pastel Magical Girl**), and one-click vector PDF export. Built with Python, PyQt6, and Kerykeion.
 
 ![Python](https://img.shields.io/badge/Python-3.10-blue)
 ![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
@@ -63,7 +63,7 @@ Head to the **[Releases page](https://github.com/Nyahmii/AstrologyChartGenerator
 |---|---|---|
 | Windows | `AstrologyChartGenerator-Windows.exe` | Double-click to run |
 | macOS | `AstrologyChartGenerator-macOS` | Right-click → Open the first time (Gatekeeper) |
-| Linux | `AstrologyChartGenerator-Linux` | `chmod +x AstrologyChartGenerator-Linux` then run |
+| Linux | `AstrologyChartGenerator-Linux` | `chmod +x AstrologyChartGenerator-Linux && ./AstrologyChartGenerator-Linux` |
 
 ---
 
@@ -89,7 +89,7 @@ python AstroCharter.py
 pip install pyinstaller
 pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
   --add-data "astrology_icon.png:." \
-  --hidden-import PyQt5.QtWebEngineWidgets \
+  --hidden-import PyQt6.QtWebEngineWidgets \
   --hidden-import themes --hidden-import chart_engine --hidden-import pdf_report \
   --collect-data kerykeion --collect-data certifi --collect-all timezonefinder \
   AstroCharter.py
@@ -112,7 +112,7 @@ pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
 ## 🧱 Project Structure
 
 ```
-AstroCharter.py               # PyQt5 desktop application & UX
+AstroCharter.py               # PyQt6 desktop application & UX
 themes.py                     # 6 curated SVG + PDF color themes
 chart_engine.py               # Astrological extraction & English SVG annotation
 pdf_report.py                 # Printable themed HTML & PDF report generator
@@ -125,13 +125,13 @@ astrology_icon.png            # Window & brand icon
 ## 🙏 Credits & Technologies
 
 - [Kerykeion](https://github.com/g-battaglia/kerykeion): astrological calculations & SVG chart engine
-- [PyQt5 / QtWebEngine](https://www.riverbankcomputing.com/software/pyqt/): desktop GUI, live SVG/HTML rendering, and native vector PDF export
+- [PyQt6 / QtWebEngine](https://www.riverbankcomputing.com/software/pyqt/): desktop GUI, live SVG/HTML rendering, and native vector PDF export
 - [geopy](https://github.com/geopy/geopy) + [timezonefinder](https://github.com/jannikmi/timezonefinder): geocoding & timezone resolution
 
 ## 🐞 Troubleshooting
 
 - **macOS blocks the app:** Right-click → Open → Open (it is unsigned, so Gatekeeper prompts once).
-- **Linux won't execute the file:** `chmod +x AstrologyChartGenerator-Linux`
+- **Linux won't open on double-click:** Modern Linux file managers (like Pop!_OS COSMIC Files and GNOME Files) block double-clicking raw executables for safety. Run it from your terminal with `chmod +x AstrologyChartGenerator-Linux && ./AstrologyChartGenerator-Linux` (or right-click → Run as a Program if your file manager offers it).
 - **Chart looks dark/blank in an older SVG viewer:** Regenerate it, since the app inlines all theme colors directly into the SVG.
 - **Geocoding error:** Check your internet connection; city lookup requires network access.
 
