@@ -1,0 +1,110 @@
+name: Build Cross-Platform Executables
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.10 (macOS / Windows)
+      if: runner.os != 'Linux'
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Install Dependencies (macOS / Windows)
+      if: runner.os != 'Linux'
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Smoke Test Imports (macOS / Windows)
+      if: runner.os != 'Linux'
+      run: |
+        python -c "import PyQt5.QtWebEngineWidgets, themes, chart_engine, pdf_report; print('OK: All modules import cleanly')"
+
+    - name: Build Executable (Linux, pinned ubuntu:22.04 container)
+      if: runner.os == 'Linux'
+      run: docker run --rm -v "$PWD":/work -w /work ubuntu:22.04 bash linux_build.sh
+
+    - name: Build Executable (macOS)
+      if: runner.os == 'macOS'
+      run: |
+        EXTRA_FLAGS=()
+        if python -c "import libephemeris" 2>/dev/null; then EXTRA_FLAGS+=(--collect-all libephemeris); fi
+        if python -c "import timezonefinder_data" 2>/dev/null; then EXTRA_FLAGS+=(--collect-data timezonefinder_data); fi
+        pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
+          --add-data "astrology_icon.png:." \
+          --hidden-import PyQt5.QtWebEngineWidgets \
+          --hidden-import themes \
+          --hidden-import chart_engine \
+          --hidden-import pdf_report \
+          --collect-data kerykeion \
+          --collect-data certifi \
+          --collect-all timezonefinder \
+          "${EXTRA_FLAGS[@]}" \
+          AstroCharter.py
+
+    - name: Build Executable (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $extra = @()
+        python -c "import libephemeris" 2>$null
+        if ($LASTEXITCODE -eq 0) { $extra += @("--collect-all", "libephemeris") }
+        python -c "import timezonefinder_data" 2>$null
+        if ($LASTEXITCODE -eq 0) { $extra += @("--collect-data", "timezonefinder_data") }
+        $iconArg = if (Test-Path "astrology_icon.ico") { @("--icon", "astrology_icon.ico") } else { @() }
+        pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" `
+          --add-data "astrology_icon.png;." `
+          --hidden-import PyQt5.QtWebEngineWidgets `
+          --hidden-import themes `
+          --hidden-import chart_engine `
+          --hidden-import pdf_report `
+          --collect-data kerykeion `
+          --collect-data certifi `
+          --collect-all timezonefinder `
+          @iconArg `
+          @extra `
+          AstroCharter.py
+
+    - name: Rename per OS
+      shell: bash
+      run: |
+        cd dist
+        if [ "${{ runner.os }}" = "Windows" ]; then
+          mv AstrologyChartGenerator.exe AstrologyChartGenerator-Windows.exe
+        elif [ "${{ runner.os }}" = "macOS" ]; then
+          mv AstrologyChartGenerator AstrologyChartGenerator-macOS
+        else
+          mv AstrologyChartGenerator AstrologyChartGenerator-Linux
+        fi
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: AstrologyChartGenerator-${{ matrix.os }}
+        path: dist/
+
+    - name: Publish to GitHub Release (tags only)
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v2
+      with:
+        token: ${{ secrets.RELEASE_TOKEN || github.token }}
+        files: dist/*
+        generate_release_notes: true
