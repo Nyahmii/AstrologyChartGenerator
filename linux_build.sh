@@ -25,38 +25,114 @@ pip install -r requirements.txt
 
 python -c "import PyQt6.QtWebEngineWidgets, themes, chart_engine, pdf_report; print('OK: All app modules and Qt6 WebEngine import cleanly')"
 
-EXTRA_FLAGS=()
-if python -c "import libephemeris" 2>/dev/null; then
-  EXTRA_FLAGS+=(--collect-all libephemeris)
-fi
-if python -c "import timezonefinder_data" 2>/dev/null; then
-  EXTRA_FLAGS+=(--collect-data timezonefinder_data)
-fi
+# Build with a spec file that excludes host-coupled C++/GL/Wayland/DRI system libraries
+# (bundling Ubuntu 22.04's libstdc++.so.6 causes GLIBCXX crashes with Mesa/LLVM/Wayland on Ubuntu/Pop!_OS 24.04+)
+cat << 'SPEC_EOF' > /work/AstrologyChartGenerator_linux.spec
+# -*- mode: python ; coding: utf-8 -*-
+import os
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
-if [ -f astrology_icon.png ]; then
-  pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
-    --add-data "astrology_icon.png:." \
-    --hidden-import PyQt6.QtWebEngineWidgets \
-    --hidden-import themes \
-    --hidden-import chart_engine \
-    --hidden-import pdf_report \
-    --collect-data kerykeion \
-    --collect-data certifi \
-    --collect-all timezonefinder \
-    "${EXTRA_FLAGS[@]}" \
-    AstroCharter.py
-else
-  pyinstaller --noconfirm --onefile --windowed --name "AstrologyChartGenerator" \
-    --hidden-import PyQt6.QtWebEngineWidgets \
-    --hidden-import themes \
-    --hidden-import chart_engine \
-    --hidden-import pdf_report \
-    --collect-data kerykeion \
-    --collect-data certifi \
-    --collect-all timezonefinder \
-    "${EXTRA_FLAGS[@]}" \
-    AstroCharter.py
-fi
+datas = []
+binaries = []
+hiddenimports = [
+    "PyQt6.QtWebEngineWidgets",
+    "themes",
+    "chart_engine",
+    "pdf_report",
+]
+
+if os.path.exists("astrology_icon.png"):
+    datas.append(("astrology_icon.png", "."))
+
+datas += collect_data_files("kerykeion")
+datas += collect_data_files("certifi")
+
+d, b, h = collect_all("timezonefinder")
+datas += d
+binaries += b
+hiddenimports += h
+
+for opt_pkg in ("libephemeris", "timezonefinder_data"):
+    try:
+        __import__(opt_pkg)
+        d, b, h = collect_all(opt_pkg)
+        datas += d
+        binaries += b
+        hiddenimports += h
+    except Exception:
+        pass
+
+a = Analysis(
+    ["AstroCharter.py"],
+    pathex=[],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+)
+
+# Strip host-coupled core C++/GPU/Wayland/X11 system libraries so the executable
+# cleanly uses the target Linux distribution's own compatible runtime & graphics stack.
+EXCLUDE_PREFIXES = (
+    "libstdc++.so",
+    "libgcc_s.so",
+    "libGL.so",
+    "libGLX.so",
+    "libGLdispatch.so",
+    "libEGL.so",
+    "libOpenGL.so",
+    "libdrm.so",
+    "libgbm.so",
+    "libvulkan.so",
+    "libwayland-",
+    "libX11.so",
+    "libX11-xcb.so",
+    "libxcb.so",
+    "libfontconfig.so",
+    "libfreetype.so",
+    "libasound.so",
+    "libdbus-1.so",
+    "libglib-2.0.so",
+    "libgobject-2.0.so",
+    "libgio-2.0.so",
+)
+
+def _keep_binary(entry):
+    name = os.path.basename(entry[0])
+    # Always keep Qt6's own libraries and plugins (and libxcb-cursor for distros without it)
+    if name.startswith("libQt6") or "PyQt6" in entry[0] or name.startswith("libxcb-cursor"):
+        return True
+    return not any(name.startswith(pref) for pref in EXCLUDE_PREFIXES)
+
+before_cnt = len(a.binaries)
+a.binaries = [b for b in a.binaries if _keep_binary(b)]
+print(f"Filtered host system libraries: {before_cnt} -> {len(a.binaries)} bundled binaries")
+
+pyz = PYZ(a.pure)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    name="AstrologyChartGenerator",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=False,
+    disable_windowed_traceback=False,
+)
+SPEC_EOF
+
+pyinstaller --noconfirm /work/AstrologyChartGenerator_linux.spec
 
 chmod -R a+rwX /work/dist /work/build 2>/dev/null || true
-[ -f /work/AstrologyChartGenerator.spec ] && chmod a+rw /work/AstrologyChartGenerator.spec || true
+[ -f /work/AstrologyChartGenerator_linux.spec ] && rm -f /work/AstrologyChartGenerator_linux.spec || true

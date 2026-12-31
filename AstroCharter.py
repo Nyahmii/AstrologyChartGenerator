@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -13,12 +14,18 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import certifi
+import traceback
 from geopy.geocoders import Nominatim
 from timezonefinder import TimezoneFinder
 
-# Prevent Chromium sandbox crash inside PyInstaller bundles on Ubuntu 24.04+ / Pop!_OS (AppArmor)
+# Prevent Chromium sandbox and Mesa/Vulkan/GBM GPU crashes on modern Linux (Ubuntu 24.04+ / Pop!_OS / Wayland)
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+    _flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    for _flag in ("--no-sandbox", "--disable-gpu"):
+        if _flag not in _flags:
+            _flags = (_flags + " " + _flag).strip()
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = _flags
 
 from PyQt6.QtCore import QDateTime, QMarginsF, Qt, QThread, QUrl, pyqtSignal
 from PyQt6.QtGui import QFont, QIcon, QPageLayout, QPageSize, QPixmap
@@ -247,8 +254,8 @@ class PersonFormWidget(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 6, 0, 2)
-        layout.setSpacing(8)
+        layout.setContentsMargins(0, 4, 0, 2)
+        layout.setSpacing(5)
 
         # Name
         layout.addWidget(self._field_label("NAME"))
@@ -434,6 +441,7 @@ class AstrologyChartGenerator(QMainWindow):
         self.tab_meta: Dict[QWidget, Dict[str, Any]] = {}
         self.theme_buttons: Dict[str, ThemeCardButton] = {}
         self.active_worker: Optional[ChartWorker] = None
+        self._retired_workers: List[ChartWorker] = []
         self.profiles: Dict[str, Dict[str, Any]] = self._load_profiles()
 
         self._init_ui()
@@ -452,29 +460,40 @@ class AstrologyChartGenerator(QMainWindow):
         root.setContentsMargins(14, 14, 14, 10)
         root.setSpacing(14)
 
-        # Left Scrollable Sidebar
+        # Left Column: Brand Header (pinned top) + Scrollable Forms/Themes + Generate Actions (pinned bottom!)
+        left_column = QWidget()
+        left_column.setObjectName("TransparentPane")
+        left_column.setMinimumWidth(365)
+        left_column.setMaximumWidth(420)
+        left_col_layout = QVBoxLayout(left_column)
+        left_col_layout.setContentsMargins(0, 0, 0, 0)
+        left_col_layout.setSpacing(10)
+
+        left_col_layout.addWidget(self._build_brand_header())
+
         left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        left_scroll.setMinimumWidth(360)
-        left_scroll.setMaximumWidth(420)
         left_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
 
         sidebar_widget = QWidget()
-        sidebar_widget.setStyleSheet("background: transparent;")
+        sidebar_widget.setObjectName("TransparentPane")
         sidebar = QVBoxLayout(sidebar_widget)
-        sidebar.setContentsMargins(0, 0, 6, 8)
-        sidebar.setSpacing(12)
+        sidebar.setContentsMargins(0, 0, 6, 4)
+        sidebar.setSpacing(10)
 
-        sidebar.addWidget(self._build_brand_header())
         sidebar.addWidget(self._build_person_card())
         sidebar.addWidget(self._build_theme_card())
-        sidebar.addWidget(self._build_actions_card())
         sidebar.addWidget(self._build_library_card())
         sidebar.addStretch(1)
 
         left_scroll.setWidget(sidebar_widget)
-        root.addWidget(left_scroll, 0)
+        left_col_layout.addWidget(left_scroll, 1)
+
+        # Always-visible Generate Actions dock pinned at the bottom of the left sidebar
+        left_col_layout.addWidget(self._build_actions_card())
+
+        root.addWidget(left_column, 0)
 
         # Right Workspace Panel
         right_panel = QVBoxLayout()
@@ -636,27 +655,27 @@ class AstrologyChartGenerator(QMainWindow):
         return card
 
     def _build_actions_card(self) -> QWidget:
-        card, layout = self._make_card()
+        card = QFrame()
+        card.setObjectName("ActionsDock")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(7)
 
+        hdr_row = QHBoxLayout()
         hdr = QLabel("Generate Charts")
-        hdr.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
+        hdr.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
         hdr.setStyleSheet("color: #311E42; background: transparent;")
-        layout.addWidget(hdr)
+        hdr_row.addWidget(hdr)
+        hdr_row.addStretch(1)
 
-        # Optional custom transit date
-        self.custom_transit_check = QCheckBox("Use custom date/time for Transit charts")
-        self.custom_transit_check.setStyleSheet("color: #5C4363; font-size: 10.5px;")
-        self.custom_transit_check.toggled.connect(self._toggle_transit_picker)
-        layout.addWidget(self.custom_transit_check)
-
-        self.transit_dt_edit = QDateTimeEdit(QDateTime.currentDateTimeUtc())
-        self.transit_dt_edit.setDisplayFormat("yyyy-MM-dd  hh:mm AP 'UTC'")
-        self.transit_dt_edit.setCalendarPopup(True)
-        self.transit_dt_edit.setVisible(False)
-        layout.addWidget(self.transit_dt_edit)
+        self.auto_pdf_check = QCheckBox("Auto-save PDF")
+        self.auto_pdf_check.setChecked(True)
+        self.auto_pdf_check.setStyleSheet("color: #5C4363; font-size: 10px; background: transparent;")
+        hdr_row.addWidget(self.auto_pdf_check)
+        layout.addLayout(hdr_row)
 
         grid = QGridLayout()
-        grid.setSpacing(7)
+        grid.setSpacing(6)
 
         self.btn_natal_1 = self._action_button("Natal (Person 1)", "PrimaryButton", lambda: self._start_generation("Natal", 1))
         self.btn_transit_1 = self._action_button("Transit (Person 1)", "SecondaryButton", lambda: self._start_generation("Transit", 1))
@@ -671,10 +690,17 @@ class AstrologyChartGenerator(QMainWindow):
         grid.addWidget(self.btn_synastry, 2, 0, 1, 2)
         layout.addLayout(grid)
 
-        self.auto_pdf_check = QCheckBox("Automatically save PDF report alongside SVG")
-        self.auto_pdf_check.setChecked(True)
-        self.auto_pdf_check.setStyleSheet("color: #5C4363; font-size: 10.5px; margin-top: 2px;")
-        layout.addWidget(self.auto_pdf_check)
+        # Optional custom transit date
+        self.custom_transit_check = QCheckBox("Use custom date/time for Transit charts")
+        self.custom_transit_check.setStyleSheet("color: #5C4363; font-size: 10px; background: transparent;")
+        self.custom_transit_check.toggled.connect(self._toggle_transit_picker)
+        layout.addWidget(self.custom_transit_check)
+
+        self.transit_dt_edit = QDateTimeEdit(QDateTime.currentDateTimeUtc())
+        self.transit_dt_edit.setDisplayFormat("yyyy-MM-dd  hh:mm AP 'UTC'")
+        self.transit_dt_edit.setCalendarPopup(True)
+        self.transit_dt_edit.setVisible(False)
+        layout.addWidget(self.transit_dt_edit)
 
         return card
 
@@ -765,10 +791,13 @@ class AstrologyChartGenerator(QMainWindow):
 
     def _build_welcome_view(self) -> QWidget:
         view = QWebEngineView()
-        icon_uri = ""
+        icon_img = ""
         if os.path.exists(self.icon_path):
-            icon_uri = QUrl.fromLocalFile(os.path.abspath(self.icon_path)).toString()
-        icon_img = f"<img src='{icon_uri}' class='logo' alt='Icon' />" if icon_uri else ""
+            try:
+                b64 = base64.b64encode(Path(self.icon_path).read_bytes()).decode("ascii")
+                icon_img = f"<img src='data:image/png;base64,{b64}' class='logo' alt='Astrology Chart Generator' />"
+            except Exception:
+                icon_img = ""
 
         theme_cards = []
         for t in list_themes():
@@ -1122,8 +1151,21 @@ class AstrologyChartGenerator(QMainWindow):
         worker.status.connect(self.statusBar().showMessage)
         worker.finished_bundle.connect(self._on_chart_ready)
         worker.failed.connect(self._on_chart_failed)
+        worker.finished.connect(lambda w=worker: self._cleanup_worker(w))
         self.active_worker = worker
         worker.start()
+
+    def _cleanup_worker(self, worker: ChartWorker) -> None:
+        if self.active_worker is worker:
+            self.active_worker = None
+        if worker in self._retired_workers:
+            self._retired_workers.remove(worker)
+        worker.deleteLater()
+
+    def closeEvent(self, event) -> None:
+        if self.active_worker and self.active_worker.isRunning():
+            self.active_worker.wait(3000)
+        super().closeEvent(event)
 
     def _on_chart_failed(self, error_msg: str) -> None:
         self._set_generation_busy(False)
@@ -1425,6 +1467,10 @@ class AstrologyChartGenerator(QMainWindow):
             font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             font-size: 11.5px;
         }
+        QWidget#TransparentPane {
+            background: transparent;
+            border: none;
+        }
         QFrame#BrandHeader {
             background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FFF5F8, stop:1 #EFEAF9);
             border: 1px solid #E8D7E4;
@@ -1433,6 +1479,11 @@ class AstrologyChartGenerator(QMainWindow):
         QFrame#Card, QFrame#ToolbarCard {
             background-color: #FFFFFF;
             border: 1px solid #EAE0E8;
+            border-radius: 14px;
+        }
+        QFrame#ActionsDock {
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFFFFF, stop:1 #FDF6FA);
+            border: 1.5px solid #DEC8DA;
             border-radius: 14px;
         }
         QLineEdit, QSpinBox, QComboBox, QDateTimeEdit {
@@ -1493,43 +1544,61 @@ class AstrologyChartGenerator(QMainWindow):
             background: #F9EFF7;
         }
         QPushButton#PrimaryButton {
+            background: #B84A84;
             background-color: #B84A84;
             color: #FFFFFF;
-            border: none;
+            border: 1px solid #9E3A6F;
             border-radius: 9px;
             padding: 8px 12px;
             font-weight: 700;
         }
         QPushButton#PrimaryButton:hover {
+            background: #A03B70;
             background-color: #A03B70;
+            border: 1px solid #8A2F5F;
         }
         QPushButton#PrimaryButton:disabled {
+            background: #DFB5CB;
             background-color: #DFB5CB;
+            border: 1px solid #D4A4BE;
+            color: #FFFFFF;
         }
         QPushButton#SecondaryButton {
+            background: #4D3F7A;
             background-color: #4D3F7A;
             color: #FFFFFF;
-            border: none;
+            border: 1px solid #3D3163;
             border-radius: 9px;
             padding: 8px 12px;
             font-weight: 700;
         }
         QPushButton#SecondaryButton:hover {
+            background: #3D3163;
             background-color: #3D3163;
+            border: 1px solid #2E244D;
         }
         QPushButton#SecondaryButton:disabled {
+            background: #B9B2CF;
             background-color: #B9B2CF;
+            border: 1px solid #AAA2C4;
+            color: #FFFFFF;
         }
         QPushButton#AccentButton {
             background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #B84A84, stop:1 #5A458C);
             color: #FFFFFF;
-            border: none;
+            border: 1px solid #6E3E85;
             border-radius: 10px;
             padding: 9px 14px;
             font-weight: 700;
         }
         QPushButton#AccentButton:hover {
             background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #A13B71, stop:1 #4A3876);
+            border: 1px solid #572F6B;
+        }
+        QPushButton#AccentButton:disabled {
+            background: #C9B0C7;
+            border: 1px solid #BBA0B9;
+            color: #FFFFFF;
         }
         QPushButton#SoftButton {
             background-color: #F4EAF6;
@@ -1604,7 +1673,19 @@ class AstrologyChartGenerator(QMainWindow):
         """
 
 
+def _log_unhandled_exception(exc_type, exc_value, exc_tb) -> None:
+    try:
+        log_file = Path.home() / ".astrology_chart_crash.log"
+        with log_file.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n--- {datetime.now().isoformat()} ---\n")
+            traceback.print_exception(exc_type, exc_value, exc_tb, file=fh)
+    except Exception:
+        pass
+    sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+
 def main() -> None:
+    sys.excepthook = _log_unhandled_exception
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setPalette(app.style().standardPalette())
