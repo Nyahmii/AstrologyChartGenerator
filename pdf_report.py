@@ -266,9 +266,9 @@ def build_chart_report_html(bundle: ChartBundle, theme_id: str) -> str:
     line-height: 1.45;
   }}
   .report-wrap {{
-    max-width: 980px;
+    max-width: 1040px;
     margin: 0 auto;
-    padding: 24px 28px 32px 28px;
+    padding: 20px 24px 30px 24px;
     background-color: {p['page_bg']};
   }}
   .hero-header {{
@@ -345,8 +345,8 @@ def build_chart_report_html(bundle: ChartBundle, theme_id: str) -> str:
   }}
   .top-grid {{
     display: grid;
-    grid-template-columns: 350px 1fr;
-    gap: 16px;
+    grid-template-columns: 370px minmax(0, 1fr);
+    gap: 14px;
     align-items: start;
     margin-bottom: 16px;
   }}
@@ -354,12 +354,12 @@ def build_chart_report_html(bundle: ChartBundle, theme_id: str) -> str:
     background: {p['card_bg']};
     border: 1px solid {p['border']};
     border-radius: 14px;
-    padding: 12px;
+    padding: 10px;
     text-align: center;
   }}
   .wheel-frame {{
     width: 100%;
-    max-width: 326px;
+    max-width: 350px;
     margin: 0 auto;
   }}
   .wheel-frame svg {{

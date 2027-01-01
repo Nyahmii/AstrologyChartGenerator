@@ -1010,8 +1010,8 @@ class AstrologyChartGenerator(QMainWindow):
     def _wrap_svg_for_view(svg_text: str, bg_color: str) -> str:
         return (
             f"<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"
-            f"html,body{{margin:0;padding:16px;background:{bg_color};display:flex;justify-content:center;align-items:flex-start;min-height:100vh;box-sizing:border-box;}}"
-            f"svg{{max-width:100%;height:auto;display:block;}}"
+            f"html,body{{margin:0;padding:16px;background:{bg_color};min-height:100vh;box-sizing:border-box;}}"
+            f"svg{{width:100%;max-width:1550px;height:auto;display:block;margin:0 auto;}}"
             f"</style></head><body>{svg_text}</body></html>"
         )
 
